@@ -77,4 +77,12 @@ describe('extractPathsFromDropData', () => {
 
     expect(paths).toEqual([]);
   });
+
+  it('accepts raw local paths from plain text payload', () => {
+    const paths = extractPathsFromDropData({
+      plainText: '/tmp/raw-a.mp3\nC:\\music\\raw-b.lrc'
+    });
+
+    expect(paths).toEqual(['/tmp/raw-a.mp3', 'C:\\music\\raw-b.lrc']);
+  });
 });

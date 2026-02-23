@@ -317,18 +317,25 @@ function setupWindowDropRelay() {
             plainText: typeof dataTransfer.getData === "function" ? dataTransfer.getData("text/plain") : ""
         });
 
-        if (droppedPaths.length === 0) {
-            console.warn("[music-player] no valid file paths found in drop payload");
+        if (droppedPaths.length > 0) {
+            consumeForwardPayload({
+                paths: droppedPaths,
+                source: "drag-drop",
+                requestedAt: new Date().toISOString()
+            }).catch((error) => {
+                console.warn("[music-player] drop relay failed", error);
+            });
             return;
         }
 
-        consumeForwardPayload({
-            paths: droppedPaths,
-            source: "drag-drop",
-            requestedAt: new Date().toISOString()
-        }).catch((error) => {
-            console.warn("[music-player] drop relay failed", error);
-        });
+        if (dataTransfer.files && dataTransfer.files.length > 0) {
+            handleFiles(Array.from(dataTransfer.files)).catch((error) => {
+                console.warn("[music-player] drop file fallback failed", error);
+            });
+            return;
+        }
+
+        console.warn("[music-player] no valid files found in drop payload");
     });
 }
 
