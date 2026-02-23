@@ -1,4 +1,8 @@
-import { buildForwardFingerprint, parseForwardPayload } from "./src/runtime/file-transit";
+import {
+    buildForwardFingerprint,
+    extractPathsFromDropData,
+    parseForwardPayload
+} from "./src/runtime/file-transit";
 
 const svgcontainer = document.querySelector(".svgcontainer");
 const audioFileInput = document.querySelector(".audiofile");
@@ -129,7 +133,7 @@ async function readFileAsBrowserFile(path) {
     const result = await bridge.invoke("file", "read", {
         path,
         encoding: "base64",
-        mode: "buffer"
+        mode: "stream"
     });
 
     if (!result || typeof result.content !== "string") {
@@ -290,6 +294,44 @@ function setupKernelForwardRelay() {
     });
 }
 
+function setupWindowDropRelay() {
+    const preventDefaults = (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+    };
+
+    window.addEventListener("dragenter", preventDefaults);
+    window.addEventListener("dragover", preventDefaults);
+    window.addEventListener("dragleave", preventDefaults);
+    window.addEventListener("drop", (event) => {
+        preventDefaults(event);
+
+        const dataTransfer = event.dataTransfer;
+        if (!dataTransfer) {
+            return;
+        }
+
+        const droppedPaths = extractPathsFromDropData({
+            files: dataTransfer.files ? Array.from(dataTransfer.files) : [],
+            uriList: typeof dataTransfer.getData === "function" ? dataTransfer.getData("text/uri-list") : "",
+            plainText: typeof dataTransfer.getData === "function" ? dataTransfer.getData("text/plain") : ""
+        });
+
+        if (droppedPaths.length === 0) {
+            console.warn("[music-player] no valid file paths found in drop payload");
+            return;
+        }
+
+        consumeForwardPayload({
+            paths: droppedPaths,
+            source: "drag-drop",
+            requestedAt: new Date().toISOString()
+        }).catch((error) => {
+            console.warn("[music-player] drop relay failed", error);
+        });
+    });
+}
+
 svgcontainer.addEventListener("click", async () => {
     const handledByBridge = await openDialogByBridge();
     if (!handledByBridge) {
@@ -329,6 +371,7 @@ audioFileInput.addEventListener("change", async (event) => {
 });
 
 setupKernelForwardRelay();
+setupWindowDropRelay();
 
 function processLrcText(text) {
     enableLyric();

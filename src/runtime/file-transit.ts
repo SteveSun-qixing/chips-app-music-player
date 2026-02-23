@@ -3,11 +3,47 @@ export interface ParsedForwardPayload {
   requestedAt: string;
 }
 
+interface DropDataPayload {
+  files?: ArrayLike<unknown> | null;
+  uriList?: string;
+  plainText?: string;
+}
+
 function toRecord(value: unknown): Record<string, unknown> | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return null;
   }
   return value as Record<string, unknown>;
+}
+
+function normalizePath(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const path = value.trim();
+  return path.length > 0 ? path : null;
+}
+
+function decodeFileUri(uri: string): string | null {
+  try {
+    const parsed = new URL(uri);
+    if (parsed.protocol !== 'file:') {
+      return null;
+    }
+
+    const pathname = decodeURIComponent(parsed.pathname);
+    if (!pathname) {
+      return null;
+    }
+
+    if (/^\/[A-Za-z]:\//.test(pathname)) {
+      return pathname.slice(1);
+    }
+
+    return pathname;
+  } catch {
+    return null;
+  }
 }
 
 export function parseForwardPayload(payload: unknown): ParsedForwardPayload | null {
@@ -70,4 +106,41 @@ export function parseForwardPayload(payload: unknown): ParsedForwardPayload | nu
 
 export function buildForwardFingerprint(payload: ParsedForwardPayload): string {
   return `${payload.paths.join('|')}|${payload.requestedAt}`;
+}
+
+export function extractPathsFromDropData(payload: DropDataPayload): string[] {
+  const paths: string[] = [];
+
+  if (payload.files) {
+    for (let index = 0; index < payload.files.length; index += 1) {
+      const entry = payload.files[index];
+      const record = toRecord(entry);
+      const path = normalizePath(record?.path);
+      if (path) {
+        paths.push(path);
+      }
+    }
+  }
+
+  const uriSources = [payload.uriList, payload.plainText];
+  for (const source of uriSources) {
+    if (typeof source !== 'string' || source.trim().length === 0) {
+      continue;
+    }
+
+    const lines = source.split(/\r?\n/);
+    for (const line of lines) {
+      const uri = line.trim();
+      if (!uri || uri.startsWith('#')) {
+        continue;
+      }
+
+      const path = decodeFileUri(uri);
+      if (path) {
+        paths.push(path);
+      }
+    }
+  }
+
+  return [...new Set(paths)];
 }
