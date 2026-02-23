@@ -1,0 +1,4 @@
+i18n:
+  plugin:
+    music_player_name: "薯片音乐播放器"
+    music_player_desc: "基于开源音乐播放器迁移的薯片生态应用插件，支持内核文件中转播放。"

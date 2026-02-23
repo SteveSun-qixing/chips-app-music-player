@@ -1,11 +1,18 @@
 # 开发阶段词汇表
-# 打包时会自动替换为系统词汇编码
+# 打包时可由工具链映射为系统编码
 
-plugin:
-  name: "chips-app-music-player"
-  description: "Music player app plugin for Chips ecosystem"
+app:
+  title: "薯片音乐播放器"
+  wait_forward: "等待薯片内核转发音乐文件..."
+  relay_hint: "该应用仅接收内核转发文件，不直接访问外部文件系统。"
+  unsupported: "暂不支持该文件类型，请转发音频、歌词或封面文件。"
 
 common:
-  loading: "加载中..."
-  error: "发生错误"
-  retry: "重试"
+  play: "播放"
+  pause: "暂停"
+  loading: "正在加载文件..."
+
+status:
+  lyrics_updated: "歌词已更新"
+  cover_updated: "封面已更新"
+  relay_failed: "文件中转处理失败"

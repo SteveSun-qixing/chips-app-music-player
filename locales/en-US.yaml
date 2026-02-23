@@ -1,0 +1,4 @@
+i18n:
+  plugin:
+    music_player_name: "Chips Music Player"
+    music_player_desc: "Chips app plugin migrated from an open source lyric music player with kernel relay flow."

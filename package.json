@@ -1,23 +1,27 @@
 {
-  "name": "chips-official.chips-app-music-player",
+  "name": "@chips/app-music-player",
   "version": "1.0.0",
-  "description": "Music player app plugin for Chips ecosystem",
+  "description": "Chips Music Player app plugin",
   "type": "module",
+  "private": true,
   "scripts": {
-    "dev": "chipsd dev",
-    "build": "chipsd build",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "type-check": "tsc --noEmit",
     "pack": "chipsd pack",
     "validate": "chipsd validate",
-    "test": "vitest run"
-  },
-  "devDependencies": {
-    "@types/node": "^20.14.10",
-    "typescript": "^5.5.3",
-    "vite": "^5.4.2",
-    "vitest": "^2.0.3",
-    "@vitejs/plugin-vue": "^5.0.5"
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "vue": "^3.4.31"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.10",
+    "@vitejs/plugin-vue": "^5.0.5",
+    "typescript": "^5.5.3",
+    "vite": "^5.4.2",
+    "vitest": "^2.0.3"
   }
 }
