@@ -237,6 +237,10 @@ async function openDialogByBridge() {
             title: "选择音乐、歌词或封面文件",
             multiSelections: true,
             filters: [
+                {
+                    name: "音频 + 歌词 + 封面",
+                    extensions: ["mp3", "wav", "ogg", "flac", "m4a", "aac", "lrc", "jpg", "jpeg", "png", "webp"]
+                },
                 { name: "音频", extensions: ["mp3", "wav", "ogg", "flac", "m4a", "aac"] },
                 { name: "歌词", extensions: ["lrc"] },
                 { name: "图片", extensions: ["jpg", "jpeg", "png", "webp"] }
