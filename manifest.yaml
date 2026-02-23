@@ -1,21 +1,51 @@
-schemaVersion: 1.0.0
-id: chips-official.chips-app-music-player
-name: i18n.plugin.chips_official_chips_app_music_player_name
-version: 1.0.0
-type: app
-publisher: chips-official
-description: Music player app plugin for Chips ecosystem
-icon: assets/icon.png
+schemaVersion: "1.0.0"
+id: "chips-official.music-player"
+name: "i18n.plugin.music_player_name"
+version: "1.0.0"
+type: "app"
+publisher: "chips-official"
+description: "i18n.plugin.music_player_desc"
+icon: "assets/icon.svg"
+
+entry:
+  main: "dist/index.html"
+
 permissions:
   - file.read
-  - window.control
+  - plugin.read
+
+capabilities:
+  fileTypes:
+    - ".mp3"
+    - ".wav"
+    - ".ogg"
+    - ".flac"
+    - ".m4a"
+    - ".aac"
+    - ".lrc"
+    - ".jpg"
+    - ".jpeg"
+    - ".png"
+    - ".webp"
+  defaultFileTypes:
+    - ".mp3"
+    - ".wav"
+    - ".flac"
+    - ".m4a"
+
 compatibility:
-  host: ^1.0.0
-entry:
-  main: index.html
+  host: "^1.0.0"
+
+locales:
+  default: "zh-CN"
+  supported:
+    - "zh-CN"
+    - "en-US"
+  path: "locales"
+
 window:
-  width: 1200
-  height: 800
-  minWidth: 640
-  minHeight: 480
+  width: 1280
+  height: 820
+  minWidth: 960
+  minHeight: 620
   resizable: true
