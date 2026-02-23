@@ -12,6 +12,7 @@ entry:
 
 permissions:
   - file.read
+  - dialog.open
   - plugin.read
 
 capabilities:

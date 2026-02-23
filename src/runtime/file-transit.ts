@@ -46,6 +46,19 @@ function decodeFileUri(uri: string): string | null {
   }
 }
 
+function parsePossibleLocalPath(value: string): string | null {
+  const line = value.trim();
+  if (!line) {
+    return null;
+  }
+
+  if (line.startsWith('/') || /^[A-Za-z]:[\\/]/.test(line)) {
+    return line;
+  }
+
+  return null;
+}
+
 export function parseForwardPayload(payload: unknown): ParsedForwardPayload | null {
   const root = toRecord(payload);
   if (!root) {
@@ -135,9 +148,15 @@ export function extractPathsFromDropData(payload: DropDataPayload): string[] {
         continue;
       }
 
-      const path = decodeFileUri(uri);
-      if (path) {
-        paths.push(path);
+      const decodedUriPath = decodeFileUri(uri);
+      if (decodedUriPath) {
+        paths.push(decodedUriPath);
+        continue;
+      }
+
+      const rawPath = parsePossibleLocalPath(uri);
+      if (rawPath) {
+        paths.push(rawPath);
       }
     }
   }
