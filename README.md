@@ -4,18 +4,16 @@
 
 ## 核心约束
 
-- 不提供本地文件选择入口
-- 不直接与外界文件系统交互
-- 仅通过 `window.chips` 桥接 API 读取内核转发的文件
-- 内置文件中转模块：处理 `chips:plugin-init` 与转发事件载荷
+- 前端界面与交互保留开源项目原版实现
+- 运行在薯片主机时仅通过 `window.chips` Bridge API 读取文件
+- 内置文件中转模块，接收 `chips:plugin-init` 和转发事件载荷
+- 点击音乐图标在主机环境下通过 `chips.dialog.showOpenDialog` 选择文件
 
 ## 支持文件
 
 - 音频：`.mp3` `.wav` `.ogg` `.flac` `.m4a` `.aac`
 - 歌词：`.lrc`
 - 封面：`.jpg` `.jpeg` `.png` `.webp`
-
-当接收到音频文件时，会自动尝试加载同目录同名 `.lrc` 与封面图片。
 
 ## 开发
 
@@ -36,7 +34,7 @@ pnpm validate
 
 - 源项目路径：`OpenSourceProjectProcessingWorkspace/musicplayer-module/MusicPlayer-repo`
 - 源项目许可证：MIT
-- 本插件保留了“专辑封面 + 播放控制 + 滚动歌词”核心体验，并按薯片生态桥接规范完成改造。
+- 本插件使用原版 `index.html`/`index.css`/`index.js` 作为前端基础，仅增加底层桥接适配。
 
 ## License
 
