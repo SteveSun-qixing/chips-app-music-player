@@ -293,7 +293,7 @@ function setupKernelForwardRelay() {
 svgcontainer.addEventListener("click", async () => {
     const handledByBridge = await openDialogByBridge();
     if (!handledByBridge) {
-        audioFileInput.click();
+        console.warn("[music-player] bridge dialog unavailable");
     }
 });
 
