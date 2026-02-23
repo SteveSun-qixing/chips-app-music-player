@@ -1,0 +1,21 @@
+schemaVersion: 1.0.0
+id: chips-official.chips-app-music-player
+name: i18n.plugin.chips_official_chips_app_music_player_name
+version: 1.0.0
+type: app
+publisher: chips-official
+description: Music player app plugin for Chips ecosystem
+icon: assets/icon.png
+permissions:
+  - file.read
+  - window.control
+compatibility:
+  host: ^1.0.0
+entry:
+  main: index.html
+window:
+  width: 1200
+  height: 800
+  minWidth: 640
+  minHeight: 480
+  resizable: true
