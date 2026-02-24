@@ -3,6 +3,10 @@ import {
     extractPathsFromDropData,
     parseForwardPayload
 } from "./src/runtime/file-transit";
+import {
+    getBridgeErrorSummary,
+    isDialogOpenPermissionError
+} from "./src/runtime/bridge-error";
 
 const svgcontainer = document.querySelector(".svgcontainer");
 const audioFileInput = document.querySelector(".audiofile");
@@ -64,6 +68,11 @@ let imageLoaded = false;
 let audioLoaded = false;
 let lrcLoaded = false;
 let lastForwardFingerprint = "";
+let currentTrackDisplayName = "";
+
+const DEFAULT_TRACK_HINT = "点击音乐图标选择音频和 lrc 文件";
+const DIALOG_PERMISSION_DENIED_HINT = "无法打开文件选择窗口：缺少 dialog.open 权限，请在 manifest.yaml 的 permissions 中添加 dialog.open 后重新安装插件。";
+const DIALOG_OPEN_FAILED_HINT = "打开文件选择窗口失败，请检查日志后重试。";
 
 const MIME_BY_EXTENSION = Object.freeze({
     ".mp3": "audio/mpeg",
@@ -79,6 +88,22 @@ const MIME_BY_EXTENSION = Object.freeze({
     ".png": "image/png",
     ".webp": "image/webp"
 });
+
+function setTrackHint(message, options = {}) {
+    const { isError = false } = options;
+    audioName.textContent = message;
+    audioName.title = message;
+    audioName.classList.toggle("name--error", isError);
+}
+
+function restoreTrackHint() {
+    if (audioLoaded && currentTrackDisplayName) {
+        setTrackHint(currentTrackDisplayName);
+        return;
+    }
+
+    setTrackHint(DEFAULT_TRACK_HINT);
+}
 
 function getBridge() {
     if (typeof window === "undefined") {
@@ -162,7 +187,8 @@ async function handleFiles(files) {
             audioPlayer.src = fileURL;
             audioLoaded = true;
             let filename = file.name.replace(/\.[^/.]+$/, "");
-            audioName.textContent = filename.length > 30 ? filename.substring(0, 30) + "..." : filename;
+            currentTrackDisplayName = filename.length > 30 ? filename.substring(0, 30) + "..." : filename;
+            setTrackHint(currentTrackDisplayName);
 
             if (typeof window.jsmediatags !== "undefined" && typeof window.jsmediatags.read === "function") {
                 window.jsmediatags.read(file, {
@@ -229,6 +255,7 @@ async function consumeForwardPayload(payload) {
 async function openDialogByBridge() {
     const bridge = getBridge();
     if (!bridge || !bridge.dialog || typeof bridge.dialog.showOpenDialog !== "function") {
+        setTrackHint("当前环境未提供 chips.dialog.showOpenDialog。", { isError: true });
         return false;
     }
 
@@ -248,9 +275,11 @@ async function openDialogByBridge() {
         });
 
         if (!paths || paths.length === 0) {
+            restoreTrackHint();
             return true;
         }
 
+        restoreTrackHint();
         await consumeForwardPayload({
             paths,
             source: "dialog",
@@ -258,8 +287,24 @@ async function openDialogByBridge() {
         });
         return true;
     } catch (error) {
-        console.warn("[music-player] bridge dialog failed", error);
-        return false;
+        const bridgeError = getBridgeErrorSummary(error);
+
+        if (isDialogOpenPermissionError(error)) {
+            setTrackHint(DIALOG_PERMISSION_DENIED_HINT, { isError: true });
+            console.error("[music-player] dialog.open permission missing", {
+                code: bridgeError.code,
+                message: bridgeError.message
+            });
+            return true;
+        }
+
+        setTrackHint(DIALOG_OPEN_FAILED_HINT, { isError: true });
+        console.warn("[music-player] bridge dialog failed", {
+            code: bridgeError.code,
+            message: bridgeError.message,
+            error
+        });
+        return true;
     }
 }
 
@@ -299,6 +344,39 @@ function setupKernelForwardRelay() {
 }
 
 function setupWindowDropRelay() {
+    const readDropData = (dataTransfer, type) => {
+        if (!dataTransfer || typeof dataTransfer.getData !== "function") {
+            return "";
+        }
+
+        try {
+            const value = dataTransfer.getData(type);
+            return typeof value === "string" ? value : "";
+        } catch {
+            return "";
+        }
+    };
+
+    const extractFilesFromItems = (items) => {
+        if (!items) {
+            return [];
+        }
+
+        const files = [];
+        for (const item of items) {
+            if (!item || typeof item.getAsFile !== "function") {
+                continue;
+            }
+
+            const file = item.getAsFile();
+            if (file) {
+                files.push(file);
+            }
+        }
+
+        return files;
+    };
+
     const preventDefaults = (event) => {
         event.preventDefault();
         event.stopPropagation();
@@ -315,10 +393,16 @@ function setupWindowDropRelay() {
             return;
         }
 
+        const dataTransferFiles = dataTransfer.files ? Array.from(dataTransfer.files) : [];
+        const itemFiles = extractFilesFromItems(dataTransfer.items ? Array.from(dataTransfer.items) : []);
+        const droppedFiles = dataTransferFiles.length > 0 ? dataTransferFiles : itemFiles;
         const droppedPaths = extractPathsFromDropData({
-            files: dataTransfer.files ? Array.from(dataTransfer.files) : [],
-            uriList: typeof dataTransfer.getData === "function" ? dataTransfer.getData("text/uri-list") : "",
-            plainText: typeof dataTransfer.getData === "function" ? dataTransfer.getData("text/plain") : ""
+            files: droppedFiles,
+            items: dataTransfer.items ? Array.from(dataTransfer.items) : [],
+            uriList: readDropData(dataTransfer, "text/uri-list"),
+            plainText: readDropData(dataTransfer, "text/plain"),
+            text: readDropData(dataTransfer, "text"),
+            downloadUrl: readDropData(dataTransfer, "DownloadURL") || readDropData(dataTransfer, "text/x-moz-url")
         });
 
         if (droppedPaths.length > 0) {
@@ -332,8 +416,8 @@ function setupWindowDropRelay() {
             return;
         }
 
-        if (dataTransfer.files && dataTransfer.files.length > 0) {
-            handleFiles(Array.from(dataTransfer.files)).catch((error) => {
+        if (droppedFiles.length > 0) {
+            handleFiles(droppedFiles).catch((error) => {
                 console.warn("[music-player] drop file fallback failed", error);
             });
             return;
@@ -383,6 +467,7 @@ audioFileInput.addEventListener("change", async (event) => {
 
 setupKernelForwardRelay();
 setupWindowDropRelay();
+restoreTrackHint();
 
 function processLrcText(text) {
     enableLyric();

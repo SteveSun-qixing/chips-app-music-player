@@ -10,6 +10,10 @@ export interface BridgeFileReadResult {
   size: number;
 }
 
+export interface BridgeFileStatResult {
+  size: number;
+}
+
 export interface BridgeFileExistsResult {
   exists: boolean;
 }

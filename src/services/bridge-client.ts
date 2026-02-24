@@ -1,12 +1,18 @@
 import type {
   BridgeFileExistsResult,
   BridgeFileReadResult,
+  BridgeFileStatResult,
   BridgeInvokeError,
   BridgePluginSelfInfo,
   ChipsBridge,
 } from '../types/bridge';
 
 const BRIDGE_UNAVAILABLE_CODE = 'BRIDGE_UNAVAILABLE';
+const FILE_TOO_LARGE_CODE = 'FILE_TOO_LARGE';
+const BUFFER_READ_SOFT_LIMIT_BYTES = 16 * 1024 * 1024;
+
+type FileReadEncoding = BridgeFileReadResult['encoding'];
+type FileReadMode = 'buffer' | 'stream';
 
 function toBridgeError(error: unknown): BridgeInvokeError {
   if (error instanceof Error) {
@@ -47,19 +53,61 @@ export async function invokeBridge<T>(namespace: string, action: string, params?
   }
 }
 
+function isFileTooLargeError(error: BridgeInvokeError): boolean {
+  return error.code === FILE_TOO_LARGE_CODE;
+}
+
+function normalizeFileSize(value: unknown): number | null {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    return null;
+  }
+  return value;
+}
+
+async function resolvePreferredReadMode(path: string): Promise<FileReadMode> {
+  try {
+    const stat = await invokeBridge<BridgeFileStatResult>('file', 'stat', { path });
+    const fileSize = normalizeFileSize(stat?.size);
+    if (fileSize !== null && fileSize > BUFFER_READ_SOFT_LIMIT_BYTES) {
+      return 'stream';
+    }
+  } catch {
+    // ignore stat failures and fallback to runtime retry strategy
+  }
+
+  return 'buffer';
+}
+
+async function readFileWithAdaptiveMode(path: string, encoding: FileReadEncoding): Promise<BridgeFileReadResult> {
+  const preferredMode = await resolvePreferredReadMode(path);
+
+  try {
+    return await invokeBridge<BridgeFileReadResult>('file', 'read', {
+      path,
+      encoding,
+      mode: preferredMode,
+    });
+  } catch (error: unknown) {
+    const bridgeError = toBridgeError(error);
+
+    if (preferredMode === 'buffer' && isFileTooLargeError(bridgeError)) {
+      return invokeBridge<BridgeFileReadResult>('file', 'read', {
+        path,
+        encoding,
+        mode: 'stream',
+      });
+    }
+
+    throw bridgeError;
+  }
+}
+
 export async function readFileAsBase64(path: string): Promise<BridgeFileReadResult> {
-  return invokeBridge<BridgeFileReadResult>('file', 'read', {
-    path,
-    encoding: 'base64',
-    mode: 'buffer',
-  });
+  return readFileWithAdaptiveMode(path, 'base64');
 }
 
 export async function readFileAsText(path: string): Promise<string> {
-  const response = await invokeBridge<BridgeFileReadResult>('file', 'read', {
-    path,
-    encoding: 'utf8',
-  });
+  const response = await readFileWithAdaptiveMode(path, 'utf8');
 
   if (response.encoding !== 'utf8') {
     throw new Error(`Unexpected text encoding: ${response.encoding}`);

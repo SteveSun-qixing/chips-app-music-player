@@ -147,6 +147,11 @@ p {
     user-select: auto;
 }
 
+.name--error {
+    color: #ffd3d3;
+    text-shadow: 0 0 8px rgba(181, 46, 46, 0.75);
+}
+
 .conbox {
     width: 100%;
     display: flex;

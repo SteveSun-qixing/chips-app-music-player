@@ -1,96 +1,69 @@
 import { subscribeBridgeEvent } from './bridge-client';
 import { parsePluginInitPayload, subscribePluginInit } from './plugin-init';
 import { getFileExtension } from './path-utils';
+import { buildForwardFingerprint, parseForwardPayload } from '../runtime/file-transit';
 import type { ForwardedFileIntent, PluginInitPayload } from '../types/plugin-init';
 
-interface ForwardedFilePayload {
-  file?: {
-    path?: string;
-    extension?: string;
-    kind?: string;
-  };
-  path?: string;
-  extension?: string;
-  kind?: string;
-  source?: string;
-  reason?: string;
-  requestedAt?: string;
-}
-
-function normalizeIntent(raw: ForwardedFilePayload): ForwardedFileIntent | null {
-  const pathCandidate = (raw.file?.path ?? raw.path ?? '').trim();
-  if (pathCandidate.length === 0) {
+function normalizeIntent(
+  path: string,
+  source: string,
+  reason: string,
+  requestedAt: string,
+  extensionHint: string,
+  kind: string
+): ForwardedFileIntent | null {
+  const normalizedPath = path.trim();
+  if (normalizedPath.length === 0) {
     return null;
   }
 
-  const normalizedExtension = (raw.file?.extension ?? raw.extension ?? getFileExtension(pathCandidate)).toLowerCase();
-  if (normalizedExtension.length === 0) {
+  const extension =
+    (extensionHint && extensionHint.trim().toLowerCase()) || getFileExtension(normalizedPath).toLowerCase();
+  if (extension.length === 0) {
     return null;
   }
 
   return {
-    path: pathCandidate,
-    extension: normalizedExtension,
-    ...(raw.file?.kind ? { kind: raw.file.kind } : {}),
-    ...(raw.source ? { source: raw.source } : {}),
-    ...(raw.reason ? { reason: raw.reason } : {}),
-    ...(raw.requestedAt ? { requestedAt: raw.requestedAt } : {}),
+    path: normalizedPath,
+    extension,
+    ...(kind ? { kind } : {}),
+    ...(source ? { source } : {}),
+    ...(reason ? { reason } : {}),
+    ...(requestedAt ? { requestedAt } : {}),
   };
 }
 
-function toPayloadRecord(value: unknown): ForwardedFilePayload | null {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return null;
+export function extractIntentsFromForwardedPayload(payload: unknown): ForwardedFileIntent[] {
+  const parsed = parseForwardPayload(payload);
+  if (!parsed) {
+    return [];
   }
 
-  const candidate = value as Record<string, unknown>;
-  const fileCandidate = candidate.file;
-  const file =
-    fileCandidate && typeof fileCandidate === 'object' && !Array.isArray(fileCandidate)
-      ? {
-          ...(typeof (fileCandidate as Record<string, unknown>).path === 'string'
-            ? { path: (fileCandidate as Record<string, unknown>).path as string }
-            : {}),
-          ...(typeof (fileCandidate as Record<string, unknown>).extension === 'string'
-            ? { extension: (fileCandidate as Record<string, unknown>).extension as string }
-            : {}),
-          ...(typeof (fileCandidate as Record<string, unknown>).kind === 'string'
-            ? { kind: (fileCandidate as Record<string, unknown>).kind as string }
-            : {}),
-        }
-      : undefined;
+  const intents: ForwardedFileIntent[] = [];
+  const extensionHint = parsed.paths.length === 1 ? (parsed.extension ?? '') : '';
+  for (const path of parsed.paths) {
+    const intent = normalizeIntent(
+      path,
+      parsed.source,
+      parsed.reason,
+      parsed.requestedAt,
+      extensionHint,
+      parsed.kind ?? ''
+    );
+    if (intent) {
+      intents.push(intent);
+    }
+  }
 
-  return {
-    ...(typeof candidate.path === 'string' ? { path: candidate.path } : {}),
-    ...(typeof candidate.extension === 'string' ? { extension: candidate.extension } : {}),
-    ...(typeof candidate.kind === 'string' ? { kind: candidate.kind } : {}),
-    ...(typeof candidate.source === 'string' ? { source: candidate.source } : {}),
-    ...(typeof candidate.reason === 'string' ? { reason: candidate.reason } : {}),
-    ...(typeof candidate.requestedAt === 'string' ? { requestedAt: candidate.requestedAt } : {}),
-    ...(file ? { file } : {}),
-  };
+  return intents;
 }
 
 export function extractIntentFromPluginInit(payload: PluginInitPayload): ForwardedFileIntent | null {
-  return normalizeIntent({
-    file: {
-      path: payload.launchParams?.file?.path,
-      extension: payload.launchParams?.file?.extension,
-      kind: payload.launchParams?.file?.kind,
-    },
-    source: payload.launchParams?.source,
-    reason: payload.launchParams?.reason,
-    requestedAt: payload.launchParams?.requestedAt,
-  });
+  return extractIntentsFromForwardedPayload(payload)[0] ?? null;
 }
 
 export function extractIntentFromForwardedPayload(payload: unknown): ForwardedFileIntent | null {
-  const record = toPayloadRecord(payload);
-  if (!record) {
-    return null;
-  }
-
-  return normalizeIntent(record);
+  return extractIntentsFromForwardedPayload(payload)[0] ?? null;
 }
 
 export class KernelFileRelay {
@@ -98,24 +71,15 @@ export class KernelFileRelay {
 
   public start(handler: (intent: ForwardedFileIntent) => void): () => void {
     const stopPluginInit = subscribePluginInit((payload) => {
-      const intent = extractIntentFromPluginInit(payload);
-      if (intent) {
-        this.dispatchIntent(intent, handler);
-      }
+      this.dispatchPayload(payload, handler);
     });
 
     const stopForwardedEvent = subscribeBridgeEvent('file.forwarded', (payload: unknown) => {
-      const intent = extractIntentFromForwardedPayload(payload);
-      if (intent) {
-        this.dispatchIntent(intent, handler);
-      }
+      this.dispatchPayload(payload, handler);
     });
 
     const stopLegacyEvent = subscribeBridgeEvent('music-player.file-forwarded', (payload: unknown) => {
-      const intent = extractIntentFromForwardedPayload(payload);
-      if (intent) {
-        this.dispatchIntent(intent, handler);
-      }
+      this.dispatchPayload(payload, handler);
     });
 
     return () => {
@@ -131,19 +95,33 @@ export class KernelFileRelay {
       return;
     }
 
-    const intent = extractIntentFromPluginInit(parsed);
-    if (intent) {
-      this.dispatchIntent(intent, handler);
-    }
+    this.dispatchPayload(parsed, handler);
   }
 
-  private dispatchIntent(intent: ForwardedFileIntent, handler: (intent: ForwardedFileIntent) => void): void {
-    const fingerprint = `${intent.path}|${intent.extension}|${intent.requestedAt ?? ''}`;
+  public dispatchRawForwardedPayload(payload: unknown, handler: (intent: ForwardedFileIntent) => void): void {
+    this.dispatchPayload(payload, handler);
+  }
+
+  private dispatchPayload(payload: unknown, handler: (intent: ForwardedFileIntent) => void): void {
+    const intents = extractIntentsFromForwardedPayload(payload);
+    if (intents.length === 0) {
+      return;
+    }
+
+    const requestedAt = intents[0]?.requestedAt ?? '';
+    const fingerprint = buildForwardFingerprint({
+      paths: intents.map((intent) => intent.path),
+      source: intents[0]?.source ?? '',
+      reason: intents[0]?.reason ?? '',
+      requestedAt,
+    });
     if (fingerprint === this.lastFingerprint) {
       return;
     }
 
     this.lastFingerprint = fingerprint;
-    handler(intent);
+    intents.forEach((intent) => {
+      handler(intent);
+    });
   }
 }
